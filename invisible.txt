@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amigo Invisible 🎁</title>
+    <style>
+        :root {
+            --primary: #d32f2f;
+            --primary-dark: #b71c1c;
+            --bg: #f4f6f8;
+            --card: #ffffff;
+            --text: #333333;
+            --whatsapp: #25D366;
+            --whatsapp-dark: #1ebe57;
+        }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            background: var(--card);
+            width: 100%;
+            max-width: 450px;
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+            text-align: center;
+        }
+        h1 { color: var(--primary); margin-top: 0; font-size: 1.8rem; }
+        p { color: #666; line-height: 1.5; }
+        .input-group {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            outline: none;
+        }
+        input[type="text"]:focus { border-color: var(--primary); }
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 18px;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover { background: var(--primary-dark); }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        .btn-full { width: 100%; margin-top: 15px; padding: 14px; font-size: 1.1rem; }
+        .name-list {
+            list-style: none;
+            padding: 0;
+            margin: 15px 0;
+            text-align: left;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+        .name-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f9f9f9;
+            padding: 10px 14px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            border: 1px solid #eee;
+        }
+        .btn-del {
+            background: transparent;
+            color: #999;
+            padding: 4px 8px;
+            font-size: 1.2rem;
+        }
+        .btn-del:hover { background: #ffebee; color: var(--primary); }
+        .result-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            border-bottom: 1px solid #eee;
+        }
+        .btn-wa {
+            background: var(--whatsapp);
+            font-size: 0.9rem;
+            padding: 8px 14px;
+            text-decoration: none;
+            color: white;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+        .btn-wa:hover { background: var(--whatsapp-dark); }
+        .btn-wa.sent { background: #888; }
+        .reveal-box {
+            background: #fff8e1;
+            border: 2px dashed #ffb300;
+            padding: 30px 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+        }
+        .target-name {
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--primary);
+            margin: 10px 0;
+        }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- VISTA 1: CREADOR DE SORTEO -->
+    <div id="setup-view">
+        <h1>🎄 Amigo Invisible</h1>
+        <p>Agregá a todos los participantes. El sistema armará un círculo cerrado al azar sin guardar datos en ningún servidor.</p>
+        
+        <div class="input-group">
+            <input type="text" id="name-input" placeholder="Nombre del participante..." onkeypress="if(event.key==='Enter') addName()">
+            <button onclick="addName()">+</button>
+        </div>
+
+        <ul id="participants-list" class="name-list"></ul>
+
+        <button id="create-btn" class="btn-full" onclick="createDraw()" disabled>Crear Sorteo (mín. 3)</button>
+    </div>
+
+    <!-- VISTA 2: LINKS PARA ENVIAR -->
+    <div id="links-view" class="hidden">
+        <h1>✅ ¡Sorteo Listo!</h1>
+        <p>Mandale su link privado a cada uno por WhatsApp. <b>No mires las URLs</b> y cerrá esta página cuando termines para mantener el secreto.</p>
+        
+        <div id="links-container"></div>
+
+        <button class="btn-full" style="background:#555; margin-top:25px;" onclick="resetAll()">Hacer otro sorteo</button>
+    </div>
+
+    <!-- VISTA 3: RECEPTOR (CUANDO ABREN EL LINK) -->
+    <div id="reveal-view" class="hidden">
+        <h1>🎁 ¡Hola, <span id="giver-name"></span>!</h1>
+        <p>Te invitaron al Amigo Invisible. Tocá el botón para descubrir a quién tenés que hacerle un regalo.</p>
+        
+        <div id="pre-reveal">
+            <button class="btn-full" onclick="revealTarget()">Descubrir mi Amigo Invisible</button>
+        </div>
+
+        <div id="post-reveal" class="reveal-box hidden">
+            <p style="margin:0; font-size:0.9rem;">Tenés que regalarle a:</p>
+            <div class="target-name" id="target-name"></div>
+            <p style="margin:0; font-size:0.85rem; color:#777;">¡Shhh! No se lo cuentes a nadie 🤫</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    let participants = [];
+
+    // Codificar y decodificar soportando acentos y eñes
+    function encodeData(obj) {
+        const json = JSON.stringify(obj);
+        return btoa(unescape(encodeURIComponent(json)));
+    }
+
+    function decodeData(str) {
+        try {
+            const json = decodeURIComponent(escape(atob(str)));
+            return JSON.parse(json);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // Verificar al cargar si el link trae un sorteo
+    window.onload = () => {
+        const params = new URLSearchParams(window.location.search);
+        const dataParam = params.get('d');
+
+        if (dataParam) {
+            const data = decodeData(dataParam);
+            if (data && data.g && data.t) {
+                document.getElementById('setup-view').classList.add('hidden');
+                document.getElementById('reveal-view').classList.remove('hidden');
+                document.getElementById('giver-name').textContent = data.g;
+
+                // Revisar si ya lo abrió antes en este teléfono
+                const storageKey = 'amigo_inv_' + dataParam;
+                if (localStorage.getItem(storageKey)) {
+                    showTarget(data.t);
+                } else {
+                    window.currentDrawData = { key: storageKey, target: data.t };
+                }
+            }
+        }
+    };
+
+    function addName() {
+        const input = document.getElementById('name-input');
+        const name = input.value.trim();
+        if (!name) return;
+
+        if (participants.some(p => p.toLowerCase() === name.toLowerCase())) {
+            alert('Ese nombre ya está en la lista.');
+            return;
+        }
+
+        participants.push(name);
+        input.value = '';
+        input.focus();
+        renderList();
+    }
+
+    function removeName(index) {
+        participants.splice(index, 1);
+        renderList();
+    }
+
+    function renderList() {
+        const list = document.getElementById('participants-list');
+        list.innerHTML = '';
+        participants.forEach((name, idx) => {
+            const li = document.createElement('li');
+            li.className = 'name-item';
+            li.innerHTML = `<span>${name}</span><button class="btn-del" onclick="removeName(${idx})">✕</button>`;
+            list.appendChild(li);
+        });
+
+        const btn = document.getElementById('create-btn');
+        btn.disabled = participants.length < 3;
+        btn.textContent = participants.length < 3 
+            ? `Crear Sorteo (faltan ${3 - participants.length})` 
+            : `Crear Sorteo (${participants.length} personas)`;
+    }
+
+    function createDraw() {
+        // Algoritmo Fisher-Yates para mezclar al azar
+        let shuffled = [...participants];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+
+        // Armar círculo cerrado: 0->1, 1->2, ..., último->0
+        const baseUrl = window.location.origin + window.location.pathname;
+        const container = document.getElementById('links-container');
+        container.innerHTML = '';
+
+        // Ordenar botones alfabéticamente para no delatar el orden del círculo
+        let linksList = [];
+        for (let i = 0; i < shuffled.length; i++) {
+            const giver = shuffled[i];
+            const receiver = shuffled[(i + 1) % shuffled.length];
+            const payload = encodeData({ g: giver, t: receiver });
+            const personalLink = `${baseUrl}?d=${payload}`;
+            linksList.push({ giver, personalLink });
+        }
+
+        linksList.sort((a, b) => a.giver.localeCompare(b.giver));
+
+        linksList.forEach(item => {
+            const msg = encodeURIComponent(`¡Hola ${item.giver}! 🎁 Acá tenés tu link secreto para el Amigo Invisible. Entrá para ver a quién te tocó regalarle:\n\n${item.personalLink}`);
+            const waUrl = `https://wa.me/?text=${msg}`;
+
+            const div = document.createElement('div');
+            div.className = 'result-item';
+            div.innerHTML = `
+                <strong>${item.giver}</strong>
+                <a href="${waUrl}" target="_blank" class="btn-wa" onclick="this.classList.add('sent'); this.textContent='Enviado ✓'">Enviar WhatsApp</a>
+            `;
+            container.appendChild(div);
+        });
+
+        document.getElementById('setup-view').classList.add('hidden');
+        document.getElementById('links-view').classList.remove('hidden');
+    }
+
+    function revealTarget() {
+        if (!window.currentDrawData) return;
+        localStorage.setItem(window.currentDrawData.key, 'true');
+        showTarget(window.currentDrawData.target);
+    }
+
+    function showTarget(target) {
+        document.getElementById('pre-reveal').classList.add('hidden');
+        document.getElementById('target-name').textContent = target;
+        document.getElementById('post-reveal').classList.remove('hidden');
+    }
+
+    function resetAll() {
+        if (confirm('¿Seguro? Se borrarán los links actuales de la pantalla.')) {
+            participants = [];
+            renderList();
+            document.getElementById('links-view').classList.add('hidden');
+            document.getElementById('setup-view').classList.remove('hidden');
+        }
+    }
+</script>
+
+</body>
+</html>
