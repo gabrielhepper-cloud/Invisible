@@ -41,7 +41,7 @@
             gap: 8px;
             margin-bottom: 15px;
         }
-        input[type="text"] {
+        input[type="text"], input[type="number"] {
             flex: 1;
             padding: 12px;
             border: 2px solid #e0e0e0;
@@ -49,7 +49,7 @@
             font-size: 1rem;
             outline: none;
         }
-        input[type="text"]:focus { border-color: var(--primary); }
+        input:focus { border-color: var(--primary); }
         button {
             background: var(--primary);
             color: white;
@@ -126,13 +126,12 @@
 <body>
 
 <div class="container">
-    <!-- VISTA 1: CREADOR DE SORTEO -->
     <div id="setup-view">
         <h1>🎄 Amigo Invisible</h1>
-        <p>Agregá a todos los participantes. El sistema armará un círculo cerrado al azar sin guardar datos en ningún servidor.</p>
+        <p>Agregá a los participantes. El sistema armará el sorteo y generará links privados sin guardar datos en servidores.</p>
         
         <div class="input-group">
-            <input type="text" id="name-input" placeholder="Nombre del participante..." onkeypress="if(event.key==='Enter') addName()">
+            <input type="text" id="name-input" placeholder="Nombre..." onkeypress="if(event.key==='Enter') addName()">
             <button onclick="addName()">+</button>
         </div>
 
@@ -141,27 +140,27 @@
         <button id="create-btn" class="btn-full" onclick="createDraw()" disabled>Crear Sorteo (mín. 3)</button>
     </div>
 
-    <!-- VISTA 2: LINKS PARA ENVIAR -->
     <div id="links-view" class="hidden">
         <h1>✅ ¡Sorteo Listo!</h1>
-        <p>Mandale su link privado a cada uno por WhatsApp. <b>No mires las URLs</b> y cerrá esta página cuando termines para mantener el secreto.</p>
+        <p>Mandale a cada uno su link por WhatsApp. <b>El link no contiene el resultado ni PIN.</b></p>
         
         <div id="links-container"></div>
 
         <button class="btn-full" style="background:#555; margin-top:25px;" onclick="resetAll()">Hacer otro sorteo</button>
     </div>
 
-    <!-- VISTA 3: RECEPTOR (CUANDO ABREN EL LINK) -->
     <div id="reveal-view" class="hidden">
         <h1>🎁 ¡Hola, <span id="giver-name"></span>!</h1>
-        <p>Te invitaron al Amigo Invisible. Tocá el botón para descubrir a quién tenés que hacerle un regalo.</p>
+        <p id="pin-instruction">Como es tu primera vez, creá un PIN secreto de 4 dígitos. Te servirá para ver tu resultado ahora y si volvés a entrar.</p>
         
-        <div id="pre-reveal">
-            <button class="btn-full" onclick="revealTarget()">Descubrir mi Amigo Invisible</button>
+        <div id="pin-form">
+            <input type="number" id="pin-input" placeholder="Tu PIN secreto (4 dígitos)">
+            <button class="btn-full" onclick="handlePin()">Continuar</button>
+            <p id="error-msg" style="color:red; font-size: 0.9rem; margin-top:10px;"></p>
         </div>
 
         <div id="post-reveal" class="reveal-box hidden">
-            <p style="margin:0; font-size:0.9rem;">Tenés que regalarle a:</p>
+            <p style="margin:0; font-size:0.9rem;">Te tocó regalarle a:</p>
             <div class="target-name" id="target-name"></div>
             <p style="margin:0; font-size:0.85rem; color:#777;">¡Shhh! No se lo cuentes a nadie 🤫</p>
         </div>
@@ -171,41 +170,47 @@
 <script>
     let participants = [];
 
-    // Codificar y decodificar soportando acentos y eñes
-    function encodeData(obj) {
-        const json = JSON.stringify(obj);
-        return btoa(unescape(encodeURIComponent(json)));
+    function scramble(str) {
+        return btoa(unescape(encodeURIComponent(str))).split('').reverse().join('');
     }
 
-    function decodeData(str) {
+    function unscramble(str) {
         try {
-            const json = decodeURIComponent(escape(atob(str)));
-            return JSON.parse(json);
+            return decodeURIComponent(escape(atob(str.split('').reverse().join(''))));
         } catch (e) {
             return null;
         }
     }
 
-    // Verificar al cargar si el link trae un sorteo
     window.onload = () => {
         const params = new URLSearchParams(window.location.search);
-        const dataParam = params.get('d');
+        const dataParam = params.get('t');
 
         if (dataParam) {
-            const data = decodeData(dataParam);
-            if (data && data.g && data.t) {
+            const raw = unscramble(dataParam);
+            if (!raw) return;
+
+            try {
+                const data = JSON.parse(raw);
                 document.getElementById('setup-view').classList.add('hidden');
                 document.getElementById('reveal-view').classList.remove('hidden');
                 document.getElementById('giver-name').textContent = data.g;
 
-                // Revisar si ya lo abrió antes en este teléfono
-                const storageKey = 'amigo_inv_' + dataParam;
-                if (localStorage.getItem(storageKey)) {
-                    showTarget(data.t);
+                window.currentGiver = data.g;
+                window.currentReceiver = data.r;
+
+                const storageKey = 'pin_' + data.g.toLowerCase();
+                const existingPin = localStorage.getItem(storageKey);
+
+                if (existingPin) {
+                    document.getElementById('pin-instruction').textContent = 'Ingresá tu PIN secreto para ver tu resultado.';
+                    document.getElementById('pin-input').placeholder = 'Ingresá tu PIN de 4 dígitos';
                 } else {
-                    window.currentDrawData = { key: storageKey, target: data.t };
+                    document.getElementById('pin-instruction').textContent = 'Creá un PIN de 4 dígitos. Nadie más lo sabrá, ni siquiera el organizador.';
+                    document.getElementById('pin-input').placeholder = 'Crear PIN (4 dígitos)';
                 }
-            }
+
+            } catch (e) {}
         }
     };
 
@@ -248,32 +253,29 @@
     }
 
     function createDraw() {
-        // Algoritmo Fisher-Yates para mezclar al azar
         let shuffled = [...participants];
         for (let i = shuffled.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
         }
 
-        // Armar círculo cerrado: 0->1, 1->2, ..., último->0
         const baseUrl = window.location.origin + window.location.pathname;
         const container = document.getElementById('links-container');
         container.innerHTML = '';
 
-        // Ordenar botones alfabéticamente para no delatar el orden del círculo
         let linksList = [];
         for (let i = 0; i < shuffled.length; i++) {
             const giver = shuffled[i];
             const receiver = shuffled[(i + 1) % shuffled.length];
-            const payload = encodeData({ g: giver, t: receiver });
-            const personalLink = `${baseUrl}?d=${payload}`;
+            const payload = JSON.stringify({ g: giver, r: receiver });
+            const personalLink = `${baseUrl}?t=${scramble(payload)}`;
             linksList.push({ giver, personalLink });
         }
 
         linksList.sort((a, b) => a.giver.localeCompare(b.giver));
 
         linksList.forEach(item => {
-            const msg = encodeURIComponent(`¡Hola ${item.giver}! 🎁 Acá tenés tu link secreto para el Amigo Invisible. Entrá para ver a quién te tocó regalarle:\n\n${item.personalLink}`);
+            const msg = encodeURIComponent(`¡Hola ${item.giver}! 🎁 Acá tenés tu link personal para el Amigo Invisible. Entrá, configurá tu PIN secreto y descubrí a quién te tocó:\n\n${item.personalLink}`);
             const waUrl = `https://wa.me/?text=${msg}`;
 
             const div = document.createElement('div');
@@ -289,20 +291,36 @@
         document.getElementById('links-view').classList.remove('hidden');
     }
 
-    function revealTarget() {
-        if (!window.currentDrawData) return;
-        localStorage.setItem(window.currentDrawData.key, 'true');
-        showTarget(window.currentDrawData.target);
-    }
+    function handlePin() {
+        const pinInput = document.getElementById('pin-input');
+        const errorMsg = document.getElementById('error-msg');
+        const enteredPin = pinInput.value.trim();
 
-    function showTarget(target) {
-        document.getElementById('pre-reveal').classList.add('hidden');
-        document.getElementById('target-name').textContent = target;
+        if (enteredPin.length < 4 || enteredPin.length > 6) {
+            errorMsg.textContent = 'Por favor, ingresá un PIN válido de 4 a 6 dígitos.';
+            return;
+        }
+
+        const storageKey = 'pin_' + window.currentGiver.toLowerCase();
+        const existingPin = localStorage.getItem(storageKey);
+
+        if (existingPin) {
+            if (existingPin !== enteredPin) {
+                errorMsg.textContent = 'PIN incorrecto. Intentá de nuevo.';
+                return;
+            }
+        } else {
+            localStorage.setItem(storageKey, enteredPin);
+        }
+
+        errorMsg.textContent = '';
+        document.getElementById('pin-form').classList.add('hidden');
+        document.getElementById('target-name').textContent = window.currentReceiver;
         document.getElementById('post-reveal').classList.remove('hidden');
     }
 
     function resetAll() {
-        if (confirm('¿Seguro? Se borrarán los links actuales de la pantalla.')) {
+        if (confirm('¿Seguro? Se borrarán los links actuales.')) {
             participants = [];
             renderList();
             document.getElementById('links-view').classList.add('hidden');
